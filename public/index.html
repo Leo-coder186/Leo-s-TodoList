@@ -1,0 +1,526 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TodoList - 待办事项</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <style>
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(-10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateX(20px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.5; }
+    }
+    @keyframes checkBounce {
+      0%   { transform: scale(0); }
+      50%  { transform: scale(1.3); }
+      100% { transform: scale(1); }
+    }
+    .animate-fade-in     { animation: fadeIn 0.4s ease-out; }
+    .animate-slide-in    { animation: slideIn 0.3s ease-out; }
+    .animate-pulse-slow  { animation: pulse 2s ease-in-out infinite; }
+    .animate-check       { animation: checkBounce 0.3s ease-out; }
+    .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+    .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 3px; }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #9ca3af; }
+    .todo-completed .todo-title { text-decoration: line-through; color: #9ca3af; }
+    .todo-completed .todo-content { text-decoration: line-through; color: #d1d5db; }
+    .todo-completed { background: #f9fafb !important; border-color: #e5e7eb !important; }
+    .custom-checkbox {
+      appearance: none; width: 22px; height: 22px; border: 2px solid #d1d5db;
+      border-radius: 50%; cursor: pointer; transition: all 0.2s ease; flex-shrink: 0;
+    }
+    .custom-checkbox:checked {
+      background: #10b981; border-color: #10b981;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='white'%3E%3Cpath fill-rule='evenodd' d='M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z' clip-rule='evenodd'/%3E%3C/svg%3E");
+      background-size: 14px; background-position: center; background-repeat: no-repeat;
+    }
+    .custom-checkbox:hover { border-color: #10b981; }
+  </style>
+</head>
+<body class="bg-gradient-to-br from-blue-50 via-white to-indigo-50 min-h-screen">
+
+  <!-- ==================== 认证容器 ==================== -->
+  <div id="authContainer" class="max-w-md mx-auto px-4 py-8 md:py-16">
+    <header class="text-center mb-8 animate-fade-in">
+      <div class="inline-flex items-center justify-center w-16 h-16 bg-white rounded-2xl shadow-sm mb-4">
+        <span class="text-3xl">📝</span>
+      </div>
+      <h1 class="text-3xl font-bold text-gray-800 mb-2">我的待办事项</h1>
+      <p class="text-gray-500 text-sm">登录以管理你的任务</p>
+    </header>
+
+    <div id="authCard" class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 animate-fade-in">
+      <!-- 标签切换 -->
+      <div class="flex mb-6 bg-gray-100 rounded-xl p-1">
+        <button id="tabLogin" onclick="switchAuthTab('login')"
+                class="flex-1 py-2.5 rounded-lg font-semibold text-sm transition duration-200 bg-white text-gray-800 shadow-sm">
+          登录
+        </button>
+        <button id="tabRegister" onclick="switchAuthTab('register')"
+                class="flex-1 py-2.5 rounded-lg font-semibold text-sm transition duration-200 text-gray-500">
+          注册
+        </button>
+      </div>
+
+      <!-- 登录表单 -->
+      <form id="loginForm" onsubmit="handleLogin(event)" class="space-y-4">
+        <input type="hidden" name="username" autocomplete="username">
+        <div>
+          <label class="block text-sm font-medium text-gray-600 mb-1">用户名</label>
+          <input type="text" id="loginUsername" autocomplete="username"
+                 class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl
+                        focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-200"
+                 placeholder="请输入用户名" required>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-600 mb-1">密码</label>
+          <input type="password" id="loginPassword" autocomplete="current-password"
+                 class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl
+                        focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-200"
+                 placeholder="请输入密码" required>
+        </div>
+        <button type="submit"
+                class="w-full bg-blue-500 text-white font-semibold py-3 rounded-xl
+                       hover:bg-blue-600 active:scale-[0.98] transition duration-200 shadow-sm shadow-blue-200">
+          登录
+        </button>
+      </form>
+
+      <!-- 注册表单 -->
+      <form id="registerForm" onsubmit="handleRegister(event)" class="space-y-4" style="display:none">
+        <input type="hidden" name="username" autocomplete="username">
+        <div>
+          <label class="block text-sm font-medium text-gray-600 mb-1">用户名</label>
+          <input type="text" id="regUsername" autocomplete="username"
+                 class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl
+                        focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-200"
+                 placeholder="2-50 个字符" required minlength="2" maxlength="50">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-600 mb-1">密码</label>
+          <input type="password" id="regPassword" autocomplete="new-password"
+                 class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl
+                        focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-200"
+                 placeholder="至少 6 个字符" required minlength="6">
+        </div>
+        <button type="submit"
+                class="w-full bg-blue-500 text-white font-semibold py-3 rounded-xl
+                       hover:bg-blue-600 active:scale-[0.98] transition duration-200 shadow-sm shadow-blue-200">
+          注册
+        </button>
+      </form>
+
+      <p id="authError" class="text-red-500 text-sm mt-4 text-center hidden"></p>
+    </div>
+  </div>
+
+  <!-- ==================== Todo 主容器 ==================== -->
+  <div id="todoContainer" class="max-w-2xl mx-auto px-4 py-8 md:py-12" style="display:none">
+    <header class="text-center mb-8 animate-fade-in">
+      <div class="inline-flex items-center justify-center w-16 h-16 bg-white rounded-2xl shadow-sm mb-4">
+        <span class="text-3xl">📝</span>
+      </div>
+      <h1 class="text-3xl md:text-4xl font-bold text-gray-800 mb-2">我的待办事项</h1>
+      <p class="text-gray-500 text-sm md:text-base">
+        <span id="welcomeUser"></span> · <span id="statsText">加载中...</span>
+      </p>
+      <button onclick="logout()" class="mt-3 px-4 py-1.5 text-sm text-gray-500 hover:text-red-500 hover:bg-red-50 rounded-lg transition duration-200">
+        <i class="fa-solid fa-right-from-bracket mr-1"></i>退出登录
+      </button>
+    </header>
+
+    <!-- 添加任务卡片 -->
+    <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 mb-6 animate-fade-in">
+      <h2 class="text-lg font-semibold text-gray-700 mb-4 flex items-center gap-2">
+        <i class="fa-solid fa-plus-circle text-blue-500"></i>添加新任务
+      </h2>
+      <div class="space-y-3">
+        <div class="relative">
+          <i class="fa-solid fa-pen absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 text-sm"></i>
+          <input type="text" id="todoTitle" placeholder="输入任务标题..." maxlength="100"
+                 class="w-full pl-10 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl
+                        focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white
+                        transition duration-200 text-gray-700 placeholder-gray-400">
+        </div>
+        <div class="relative">
+          <i class="fa-solid fa-align-left absolute left-4 top-4 text-gray-400 text-sm"></i>
+          <textarea id="todoContent" placeholder="输入详细描述（选填）..." rows="2" maxlength="500"
+                    class="w-full pl-10 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl
+                           focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white
+                           transition duration-200 text-gray-700 placeholder-gray-400 resize-none"></textarea>
+        </div>
+        <div class="flex gap-3">
+          <button onclick="addTodo()" id="addBtn"
+                  class="flex-1 bg-blue-500 text-white font-semibold py-3 rounded-xl
+                         hover:bg-blue-600 active:scale-[0.98] transition duration-200
+                         shadow-sm shadow-blue-200 flex items-center justify-center gap-2">
+            <i class="fa-solid fa-plus"></i>添加任务
+          </button>
+          <button onclick="clearInput()" class="px-4 py-3 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-xl transition duration-200" title="清空输入">
+            <i class="fa-solid fa-eraser"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 筛选标签 -->
+    <div class="flex gap-2 mb-4 animate-fade-in">
+      <button onclick="setFilter('all')" id="filterAll" class="filter-btn px-4 py-2 rounded-lg font-medium text-sm transition duration-200 bg-blue-500 text-white shadow-sm">全部</button>
+      <button onclick="setFilter('active')" id="filterActive" class="filter-btn px-4 py-2 rounded-lg font-medium text-sm transition duration-200 bg-white text-gray-600 border border-gray-200 hover:bg-gray-50">未完成</button>
+      <button onclick="setFilter('completed')" id="filterCompleted" class="filter-btn px-4 py-2 rounded-lg font-medium text-sm transition duration-200 bg-white text-gray-600 border border-gray-200 hover:bg-gray-50">已完成</button>
+    </div>
+
+    <!-- 任务列表 -->
+    <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden animate-fade-in">
+      <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
+        <h2 class="text-lg font-semibold text-gray-700 flex items-center gap-2">
+          <i class="fa-solid fa-list-check text-blue-500"></i>任务列表
+        </h2>
+        <span id="todoCount" class="text-sm text-gray-400 font-medium"></span>
+      </div>
+      <div id="todoListContainer" class="custom-scrollbar" style="max-height:450px;overflow-y:auto">
+        <ul id="todoList" class="divide-y divide-gray-50">
+          <li class="px-6 py-8 text-center">
+            <div class="animate-pulse-slow flex flex-col items-center gap-3">
+              <div class="w-10 h-10 bg-gray-200 rounded-full"></div>
+              <div class="h-4 bg-gray-200 rounded w-32"></div>
+              <div class="h-3 bg-gray-100 rounded w-24"></div>
+            </div>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <footer class="text-center mt-6 text-gray-400 text-xs animate-fade-in">
+      <p>💡 提示：点击圆圈标记完成 · 点击垃圾桶删除 · 点击标题编辑</p>
+    </footer>
+  </div>
+
+  <!-- 编辑弹窗 -->
+  <div id="editModal" class="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 hidden">
+    <div class="bg-white rounded-2xl shadow-xl p-6 w-full max-w-md mx-4 animate-fade-in">
+      <h3 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
+        <i class="fa-solid fa-pen-to-square text-blue-500"></i>编辑任务
+      </h3>
+      <input type="hidden" id="editId">
+      <div class="space-y-3">
+        <div>
+          <label class="block text-sm font-medium text-gray-600 mb-1">标题</label>
+          <input type="text" id="editTitle" maxlength="100"
+                 class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl
+                        focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-200">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-600 mb-1">详细内容</label>
+          <textarea id="editContent" rows="3" maxlength="500"
+                    class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl
+                           focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-200 resize-none"></textarea>
+        </div>
+        <div class="flex gap-3 pt-2">
+          <button onclick="saveEdit()" class="flex-1 bg-blue-500 text-white font-semibold py-2.5 rounded-xl hover:bg-blue-600 transition duration-200">保存修改</button>
+          <button onclick="closeEditModal()" class="flex-1 bg-gray-100 text-gray-600 font-semibold py-2.5 rounded-xl hover:bg-gray-200 transition duration-200">取消</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed top-6 left-1/2 -translate-x-1/2 z-50 hidden">
+    <div class="bg-gray-800 text-white px-5 py-3 rounded-xl shadow-lg flex items-center gap-2 text-sm font-medium">
+      <i id="toastIcon" class="fa-solid fa-circle-check text-green-400"></i>
+      <span id="toastMsg"></span>
+    </div>
+  </div>
+
+  <script>
+    // ==================== 认证管理 ====================
+    const API_AUTH = '/api/users';
+    const API_TODO = '/api/todos';
+
+    function getToken() { return localStorage.getItem('token'); }
+    function setToken(t) { localStorage.setItem('token', t); }
+    function getName() { return localStorage.getItem('username'); }
+
+    // Axios 拦截器：自动附加 Authorization 头
+    axios.interceptors.request.use(function(config) {
+      const token = getToken();
+      if (token) { config.headers.Authorization = 'Bearer ' + token; }
+      return config;
+    });
+
+    // Axios 响应拦截器：401 自动退回登录页
+    axios.interceptors.response.use(
+      function(res) { return res; },
+      function(error) {
+        if (error.response && error.response.status === 401) {
+          localStorage.clear();
+          showAuthUI();
+        }
+        return Promise.reject(error);
+      }
+    );
+
+    // ==================== UI 切换 ====================
+    function showAuthUI() {
+      document.getElementById('authContainer').style.display = '';
+      document.getElementById('todoContainer').style.display = 'none';
+    }
+
+    function showTodoUI(username) {
+      localStorage.setItem('username', username);
+      document.getElementById('authContainer').style.display = 'none';
+      document.getElementById('todoContainer').style.display = '';
+      document.getElementById('welcomeUser').textContent = '👤 ' + username;
+      fetchTodos();
+    }
+
+    // 登录 / 注册标签切换
+    function switchAuthTab(tab) {
+      document.getElementById('tabLogin').className =
+        tab === 'login' ? 'flex-1 py-2.5 rounded-lg font-semibold text-sm transition duration-200 bg-white text-gray-800 shadow-sm'
+                        : 'flex-1 py-2.5 rounded-lg font-semibold text-sm transition duration-200 text-gray-500';
+      document.getElementById('tabRegister').className =
+        tab === 'register' ? 'flex-1 py-2.5 rounded-lg font-semibold text-sm transition duration-200 bg-white text-gray-800 shadow-sm'
+                           : 'flex-1 py-2.5 rounded-lg font-semibold text-sm transition duration-200 text-gray-500';
+      document.getElementById('loginForm').style.display     = tab === 'login' ? '' : 'none';
+      document.getElementById('registerForm').style.display  = tab === 'register' ? '' : 'none';
+      hideAuthError();
+    }
+
+    function showAuthError(msg) {
+      var el = document.getElementById('authError');
+      el.textContent = msg; el.classList.remove('hidden');
+    }
+    function hideAuthError() {
+      document.getElementById('authError').classList.add('hidden');
+    }
+
+    // ==================== 登录 / 注册 ====================
+    async function handleLogin(e) {
+      e.preventDefault(); hideAuthError();
+      var u = document.getElementById('loginUsername').value.trim();
+      var p = document.getElementById('loginPassword').value;
+      if (!u || !p) { showAuthError('请填写用户名和密码'); return; }
+      try {
+        var res = await axios.post(API_AUTH + '/login', { username: u, password: p });
+        setToken(res.data.token);
+        showTodoUI(res.data.user.username);
+        document.getElementById('loginPassword').value = '';
+      } catch (err) {
+        showAuthError((err.response && err.response.data && err.response.data.error) || '登录失败');
+      }
+    }
+
+    async function handleRegister(e) {
+      e.preventDefault(); hideAuthError();
+      var u = document.getElementById('regUsername').value.trim();
+      var p = document.getElementById('regPassword').value;
+      if (!u || !p) { showAuthError('请填写用户名和密码'); return; }
+      if (u.length < 2) { showAuthError('用户名至少 2 个字符'); return; }
+      if (p.length < 6) { showAuthError('密码至少 6 个字符'); return; }
+      try {
+        await axios.post(API_AUTH + '/register', { username: u, password: p });
+        showToast('注册成功，请登录', 'success');
+        document.getElementById('regUsername').value = '';
+        document.getElementById('regPassword').value = '';
+        switchAuthTab('login');
+        document.getElementById('loginUsername').value = u;
+        document.getElementById('loginPassword').focus();
+      } catch (err) {
+        showAuthError((err.response && err.response.data && err.response.data.error) || '注册失败');
+      }
+    }
+
+    function logout() {
+      localStorage.clear();
+      showAuthUI();
+    }
+
+    // ==================== Todo 功能（复用原有逻辑，适配认证） ====================
+    let allTodos = [];
+    let currentFilter = 'all';
+
+    function showToast(message, type) {
+      type = type || 'success';
+      var toast = document.getElementById('toast');
+      var icon = document.getElementById('toastIcon');
+      var icons = { success: 'fa-circle-check text-green-400', error: 'fa-circle-xmark text-red-400', info: 'fa-circle-info text-blue-400' };
+      icon.className = 'fa-solid ' + (icons[type] || icons.success);
+      document.getElementById('toastMsg').textContent = message;
+      toast.classList.remove('hidden');
+      setTimeout(function() { toast.classList.add('hidden'); }, 2500);
+    }
+
+    function formatDate(dateStr) {
+      if (!dateStr) return '';
+      var d = new Date(dateStr), now = new Date(), diff = now - d;
+      var mins = Math.floor(diff / 60000), hours = Math.floor(diff / 3600000), days = Math.floor(diff / 86400000);
+      if (mins < 1) return '刚刚';
+      if (mins < 60) return mins + ' 分钟前';
+      if (hours < 24) return hours + ' 小时前';
+      if (days < 7) return days + ' 天前';
+      return d.toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' });
+    }
+
+    function setFilter(f) {
+      currentFilter = f;
+      document.querySelectorAll('.filter-btn').forEach(function(btn) {
+        btn.classList.remove('bg-blue-500','text-white','shadow-sm');
+        btn.classList.add('bg-white','text-gray-600','border','border-gray-200');
+      });
+      var activeBtn = document.getElementById('filter' + f.charAt(0).toUpperCase() + f.slice(1));
+      activeBtn.classList.remove('bg-white','text-gray-600','border','border-gray-200');
+      activeBtn.classList.add('bg-blue-500','text-white','shadow-sm');
+      renderTodos();
+    }
+
+    function getFilteredTodos() {
+      if (currentFilter === 'completed') return allTodos.filter(function(t) { return t.isComplete; });
+      if (currentFilter === 'active')    return allTodos.filter(function(t) { return !t.isComplete; });
+      return allTodos;
+    }
+
+    function renderTodos() {
+      var filtered = getFilteredTodos();
+      var listEl = document.getElementById('todoList');
+      var total = allTodos.length;
+      var done  = allTodos.filter(function(t) { return t.isComplete; }).length;
+      document.getElementById('todoCount').textContent = '共 ' + total + ' 项，已完成 ' + done + ' 项';
+      var statsEl = document.getElementById('statsText');
+      if (total === 0) statsEl.textContent = '添加你的第一个任务吧！';
+      else if (done === total) statsEl.textContent = '🎉 全部完成！太棒了！';
+      else statsEl.textContent = '已完成 ' + done + ' / ' + total;
+
+      if (filtered.length === 0) {
+        var msgs = { all: '还没有任务，快来添加第一个吧！', active: '所有任务都完成了！🎉', completed: '还没有已完成的任务' };
+        listEl.innerHTML = '<li class="px-6 py-12 text-center"><div class="flex flex-col items-center gap-3"><span class="text-4xl">' +
+          (currentFilter === 'all' ? '📋' : currentFilter === 'active' ? '✅' : '📭') +
+          '</span><p class="text-gray-400 text-sm">' + msgs[currentFilter] + '</p></div></li>';
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(function(todo, i) {
+        var done = todo.isComplete, time = formatDate(todo.createdAt), hasContent = todo.todoContent && todo.todoContent.trim();
+        return '<li class="todo-item px-6 py-4 hover:bg-gray-50/50 transition-colors duration-150 animate-slide-in' +
+               (done ? ' todo-completed' : '') + '" style="animation-delay:' + (i*0.05) + 's">' +
+               '<div class="flex items-start gap-4">' +
+               '<input type="checkbox" class="custom-checkbox mt-1"' + (done ? ' checked' : '') +
+               ' onchange="toggleComplete(' + todo.id + ', this.checked)" title="' + (done ? '标记为未完成' : '标记为已完成') + '">' +
+               '<div class="flex-1 min-w-0 cursor-pointer" onclick="openEditModal(' + todo.id + ')" title="点击编辑">' +
+               '<h3 class="todo-title font-semibold text-gray-800 text-sm md:text-base break-words">' + esc(todo.title) + '</h3>' +
+               (hasContent ? '<p class="todo-content text-sm text-gray-500 mt-1 break-words line-clamp-2">' + esc(todo.todoContent) + '</p>' : '') +
+               (time ? '<span class="inline-block text-xs text-gray-400 mt-1.5">' + time + '</span>' : '') +
+               '</div>' +
+               '<div class="flex items-center gap-1 flex-shrink-0">' +
+               '<button onclick="event.stopPropagation();openEditModal(' + todo.id + ')" class="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:text-blue-500 hover:bg-blue-50 transition duration-150" title="编辑"><i class="fa-solid fa-pen text-xs"></i></button>' +
+               '<button onclick="event.stopPropagation();deleteTodo(' + todo.id + ')" class="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 transition duration-150" title="删除"><i class="fa-solid fa-trash-can text-xs"></i></button>' +
+               '</div></div></li>';
+      }).join('');
+    }
+
+    function esc(s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+    async function fetchTodos() {
+      try {
+        var res = await axios.get(API_TODO);
+        allTodos = res.data; renderTodos();
+      } catch (err) {
+        console.error('获取列表失败:', err);
+        document.getElementById('todoList').innerHTML =
+          '<li class="px-6 py-12 text-center"><div class="flex flex-col items-center gap-3"><span class="text-4xl">🔌</span><p class="text-red-400 text-sm font-medium">加载失败</p><p class="text-gray-400 text-xs">请检查后端服务是否已启动</p><button onclick="fetchTodos()" class="mt-2 px-4 py-2 bg-blue-500 text-white text-sm rounded-lg hover:bg-blue-600 transition">重试</button></div></li>';
+      }
+    }
+
+    async function addTodo() {
+      var titleInp = document.getElementById('todoTitle'), contentInp = document.getElementById('todoContent');
+      var title = titleInp.value.trim();
+      if (!title) { showToast('请输入任务标题', 'error'); titleInp.focus(); return; }
+      var btn = document.getElementById('addBtn'), orig = btn.innerHTML;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 添加中...'; btn.disabled = true;
+      try {
+        await axios.post(API_TODO, { title: title, todoContent: contentInp.value.trim() });
+        titleInp.value = ''; contentInp.value = '';
+        showToast('任务添加成功！', 'success'); await fetchTodos();
+      } catch (err) { showToast('添加失败，请重试', 'error'); }
+      finally { btn.innerHTML = orig; btn.disabled = false; }
+    }
+
+    async function toggleComplete(id, isComplete) {
+      try {
+        await axios.put(API_TODO + '/' + id, { isComplete: isComplete });
+        var todo = allTodos.find(function(t) { return t.id === id; });
+        if (todo) todo.isComplete = isComplete;
+        renderTodos();
+        showToast(isComplete ? '已标记为完成 ✅' : '已取消完成标记', 'info');
+      } catch (err) { showToast('操作失败，请重试', 'error'); await fetchTodos(); }
+    }
+
+    async function deleteTodo(id) {
+      if (!confirm('确定要删除这条任务吗？此操作不可撤销。')) return;
+      try {
+        await axios.delete(API_TODO + '/' + id);
+        allTodos = allTodos.filter(function(t) { return t.id !== id; });
+        renderTodos(); showToast('任务已删除', 'success');
+      } catch (err) { showToast('删除失败，请重试', 'error'); await fetchTodos(); }
+    }
+
+    function openEditModal(id) {
+      var todo = allTodos.find(function(t) { return t.id === id; }); if (!todo) return;
+      document.getElementById('editId').value = todo.id;
+      document.getElementById('editTitle').value = todo.title;
+      document.getElementById('editContent').value = todo.todoContent || '';
+      document.getElementById('editModal').classList.remove('hidden');
+      document.getElementById('editTitle').focus();
+    }
+    function closeEditModal() { document.getElementById('editModal').classList.add('hidden'); }
+
+    async function saveEdit() {
+      var id = document.getElementById('editId').value;
+      var title = document.getElementById('editTitle').value.trim();
+      var content = document.getElementById('editContent').value.trim();
+      if (!title) { showToast('标题不能为空', 'error'); return; }
+      try {
+        await axios.put(API_TODO + '/' + id, { title: title, todoContent: content });
+        closeEditModal(); showToast('任务已更新', 'success'); await fetchTodos();
+      } catch (err) { showToast('更新失败，请重试', 'error'); }
+    }
+
+    function clearInput() {
+      document.getElementById('todoTitle').value = '';
+      document.getElementById('todoContent').value = '';
+      document.getElementById('todoTitle').focus();
+    }
+
+    // 键盘事件
+    document.addEventListener('keydown', function(e) {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); addTodo(); }
+      if (e.key === 'Escape') closeEditModal();
+    });
+    document.getElementById('editModal').addEventListener('click', function(e) { if (e.target === e.currentTarget) closeEditModal(); });
+    document.getElementById('todoTitle').addEventListener('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); addTodo(); } });
+
+    // ==================== 启动 ====================
+    (function init() {
+      if (getToken()) {
+        // 已有 token，尝试直接进入 Todo 界面
+        var savedName = getName();
+        if (savedName) { showTodoUI(savedName); }
+        else { showAuthUI(); }
+      } else {
+        showAuthUI();
+      }
+    })();
+  </script>
+</body>
+</html>
